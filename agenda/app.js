@@ -99,6 +99,7 @@
     if (t.hora) meta.push(t.hora);
     if (duenio(t)) meta.push('👤 ' + (duenio(t) === yo() ? 'yo' : corto(duenio(t))));
     if (t.prioridad === 'alta') meta.push('prioridad alta');
+    if (t.paraEzequiel) meta.push(t.ezListo ? '✅ Ezequiel: listo' : '📨 Ezequiel');
     if (meta.length) cuerpo.appendChild(el('span', 'tarea-meta', meta.join(' · ')));
     cuerpo.addEventListener('click', () => abrirForm(t));
     li.appendChild(cuerpo);
@@ -218,6 +219,12 @@
       : 'Solo quien creó la tarea puede cambiar esto.';
     $('#dlg-autor').textContent = t && (t.creadaPor || t.creadorEmail)
       ? `Creada por ${t.creadaPor || t.creadorEmail}${t.creadorEmail && t.creadaPor ? ' (' + t.creadorEmail + ')' : ''}` : '';
+    form.dataset.ezequiel = '';
+    $('#ez-estado').textContent = !t || !t.paraEzequiel ? ''
+      : t.ezListo ? '✅ Ezequiel respondió que está lista.'
+        : t.ezEnviada ? '📨 Enviada a Ezequiel. Se le recuerda todos los días a las 8 hasta que responda "listo".'
+          : '⏳ Se le va a mandar a Ezequiel en unos minutos.';
+    $('#btn-ezequiel').textContent = t && t.paraEzequiel && !t.ezListo ? '📨 Volver a mandar a Ezequiel' : '📨 Guardar y mandar a Ezequiel';
     dlg.showModal();
     form.titulo.focus();
   }
@@ -229,11 +236,18 @@
       responsable: form.responsable.value,
     };
     if (!form.privada.disabled) datos.privada = form.privada.checked;
+    // Botón "mandar a Ezequiel": el bot (GitHub Actions) la envía por Telegram y se la recuerda a las 8.
+    if (form.dataset.ezequiel === '1') Object.assign(datos, { paraEzequiel: true, ezEnviada: false, ezListo: false, hecha: false });
     if (!datos.titulo) return;
     if (editando) almacen.actualizar(editando.id, datos);
     else almacen.agregar({ hecha: false, creada: hoyIso(), ...datos });
   });
   $('#btn-cancelar').addEventListener('click', () => dlg.close());
+  $('#btn-ezequiel').addEventListener('click', () => {
+    if (!form.titulo.value.trim()) { form.titulo.focus(); return; }
+    form.dataset.ezequiel = '1';
+    form.requestSubmit();
+  });
   $('#btn-borrar').addEventListener('click', () => {
     if (editando && confirm(`¿Borrar "${editando.titulo}"?`)) {
       almacen.borrar(editando.id);
