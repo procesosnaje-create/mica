@@ -2,6 +2,8 @@
 // - Si firebase-config.js tiene la configuración, las tareas se comparten en Firebase
 //   (Firestore) y cada persona entra con su cuenta de Google.
 // - Si no, se guardan solo en este navegador (localStorage).
+// Cada tarea guarda quién la creó (creadorEmail), a quién está asignada (responsable)
+// y si es privada (solo la ve quien la creó).
 (function () {
   const CLAVE_LOCAL = 'agenda.tareas.v1';
   const VERSION_FIREBASE = '10.12.2';
@@ -17,8 +19,9 @@
     const escribir = (lista) => { localStorage.setItem(CLAVE_LOCAL, JSON.stringify(lista)); alCambiar(lista); };
     return {
       compartida: false,
+      yo: () => '',
       iniciar(cb) { alCambiar = cb; cb(leerLocal()); },
-      agregar(t) { escribir([...leerLocal(), { id: nuevoId(), ...t }]); },
+      agregar(t) { escribir([...leerLocal(), { id: nuevoId(), privada: false, ...t }]); },
       actualizar(id, cambios) { escribir(leerLocal().map((t) => (t.id === id ? { ...t, ...cambios } : t))); },
       borrar(id) { escribir(leerLocal().filter((t) => t.id !== id)); },
     };
@@ -26,9 +29,9 @@
 
   // ---------- Modo compartido (Firebase) ----------
   function almacenFirebase() {
-    let fb = null;          // módulos de Firebase cargados
+    let fb = null; // módulos de Firebase cargados
     let usuario = null;
-    let cancelar = null;    // deja de escuchar cambios
+    let cancelar = []; // funciones para dejar de escuchar cambios
     let alCambiar = () => {};
 
     const login = $('#login');
@@ -40,7 +43,9 @@
       login.hidden = false;
     };
     const avisarError = (e) => alert('No se pudo guardar el cambio: ' + (e.code === 'permission-denied'
-      ? 'tu cuenta no tiene permiso para editar esta agenda.' : e.message));
+      ? 'tu cuenta no tiene permiso para hacer ese cambio.' : e.message));
+    const miEmail = () => (usuario && usuario.email ? usuario.email.toLowerCase() : '');
+    const autoria = () => ({ creadorEmail: miEmail(), creadaPor: usuario.displayName || usuario.email });
 
     async function cargar() {
       const base = `https://www.gstatic.com/firebasejs/${VERSION_FIREBASE}/`;
@@ -56,24 +61,40 @@
       const locales = leerLocal();
       if (!locales.length || localStorage.getItem('agenda.migrada') === '1') return;
       if (confirm(`Tenés ${locales.length} tarea(s) guardadas solo en este navegador. ¿Las paso a la agenda compartida?`)) {
-        for (const { id, ...t } of locales) await fb.addDoc(fb.col, { ...t, creadaPor: usuario.displayName || usuario.email });
+        for (const { id, ...t } of locales) {
+          await fb.addDoc(fb.col, { ...t, privada: !!t.privada, responsable: t.responsable || miEmail(), ...autoria() });
+        }
       }
       localStorage.setItem('agenda.migrada', '1');
     }
 
+    // Dos consultas: las tareas públicas del equipo y todas las que creé yo (incluidas las privadas).
     function escuchar() {
-      cancelar = fb.onSnapshot(fb.col, (snap) => {
-        login.hidden = true;
-        alCambiar(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      }, (e) => {
+      const grupos = { publicas: [], mias: [] };
+      const unir = () => {
+        const porId = new Map();
+        [...grupos.publicas, ...grupos.mias].forEach((t) => porId.set(t.id, t));
+        alCambiar([...porId.values()]);
+      };
+      const alFallar = (e) => {
         mostrarLogin(e.code === 'permission-denied'
           ? `La cuenta ${usuario.email} no tiene permiso para ver esta agenda. Pedile a quien la administra que la agregue.`
           : 'No se pudo conectar con la agenda: ' + e.message, true);
-      });
+      };
+      const consultas = {
+        publicas: fb.query(fb.col, fb.where('privada', '==', false)),
+        mias: fb.query(fb.col, fb.where('creadorEmail', '==', miEmail())),
+      };
+      cancelar = Object.entries(consultas).map(([nombre, q]) => fb.onSnapshot(q, (snap) => {
+        login.hidden = true;
+        grupos[nombre] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        unir();
+      }, alFallar));
     }
 
     return {
       compartida: true,
+      yo: miEmail,
       async iniciar(cb) {
         alCambiar = cb;
         mostrarLogin('Conectando…', false);
@@ -90,7 +111,8 @@
 
         fb.onAuthStateChanged(fb.auth, async (u) => {
           usuario = u;
-          if (cancelar) { cancelar(); cancelar = null; }
+          cancelar.forEach((c) => c());
+          cancelar = [];
           $('#usuario').hidden = !u;
           if (!u) { alCambiar([]); mostrarLogin('Entrá con tu cuenta de Google para ver la agenda del equipo.', false); return; }
           $('#usuario-nombre').textContent = u.displayName || u.email;
@@ -98,7 +120,7 @@
           escuchar();
         });
       },
-      agregar(t) { fb.addDoc(fb.col, { ...t, creadaPor: usuario.displayName || usuario.email }).catch(avisarError); },
+      agregar(t) { fb.addDoc(fb.col, { ...t, privada: !!t.privada, ...autoria() }).catch(avisarError); },
       actualizar(id, cambios) { fb.updateDoc(fb.doc(fb.db, 'tareas', id), cambios).catch(avisarError); },
       borrar(id) { fb.deleteDoc(fb.doc(fb.db, 'tareas', id)).catch(avisarError); },
     };
