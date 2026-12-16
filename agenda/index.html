@@ -14,8 +14,22 @@
       <button data-vista="calendario">Calendario</button>
       <button data-vista="pendientes">Pendientes</button>
     </nav>
+    <span id="usuario" class="usuario" hidden>
+      <span id="usuario-nombre"></span>
+      <button id="btn-salir" type="button">Salir</button>
+    </span>
     <button id="btn-nueva" class="primario">+ Nueva tarea</button>
   </header>
+
+  <!-- Ingreso (solo cuando la agenda es compartida) -->
+  <div id="login" class="login" hidden>
+    <div class="login-caja">
+      <h2>Agenda del equipo</h2>
+      <p id="login-msg"></p>
+      <button id="btn-login" class="primario" type="button">Entrar con Google</button>
+      <button id="btn-login-salir" type="button" hidden>Entrar con otra cuenta</button>
+    </div>
+  </div>
 
   <main>
     <!-- Informe de la mañana -->
@@ -85,7 +99,9 @@
           <option value="baja">Baja</option>
         </select>
       </label>
+      <label>Responsable <input name="responsable" autocomplete="off" placeholder="¿Quién se encarga?"></label>
       <label>Notas <textarea name="notas" rows="3"></textarea></label>
+      <p id="dlg-autor" class="tenue pequeno"></p>
       <div class="acciones">
         <button type="button" id="btn-borrar" class="peligro">Borrar</button>
         <span class="espacio"></span>
@@ -95,6 +111,8 @@
     </form>
   </dialog>
 
+  <script src="firebase-config.js"></script>
+  <script src="datos.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

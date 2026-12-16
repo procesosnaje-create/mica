@@ -8,9 +8,17 @@ y recibir cada mañana un informe de lo que queda por hacer.
 - `index.html`: estructura de la app (informe, calendario, lista y formulario).
 - `estilos.css`: diseño.
 - `app.js`: lógica de tareas, calendario, informe diario, notificaciones y exportación `.ics`.
+- `datos.js`: dónde se guardan las tareas (Firebase compartido o el navegador).
+- `firebase-config.js`: configuración de Firebase; en `null` la agenda no se comparte.
+- `firestore.rules`: quién puede ver y editar la agenda compartida.
+- `COMPARTIR.md`: guía paso a paso para compartirla con el equipo.
 
-No necesita instalación ni servidor: abrí `index.html` en el navegador. Las tareas se
-guardan en ese navegador (`localStorage`).
+Se usa en https://procesosnaje-create.github.io/mica/agenda/ (GitHub Pages).
+
+Sin configurar Firebase, cada persona guarda sus tareas solo en su navegador. Con
+Firebase configurado (ver `COMPARTIR.md`), el equipo entra con su cuenta de Google y
+todos ven y editan las mismas tareas en tiempo real. Cada tarea puede tener un
+responsable y muestra quién la creó.
 
 ## Qué hace
 
