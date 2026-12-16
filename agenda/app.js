@@ -1,0 +1,284 @@
+// Agenda: tareas con vencimiento, calendario e informe diario.
+// Los datos se guardan en el navegador (localStorage).
+(function () {
+  const CLAVE = 'agenda.tareas.v1';
+  const CLAVE_AJUSTES = 'agenda.ajustes.v1';
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
+    'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+  const $ = (s) => document.querySelector(s);
+  const el = (tag, clase, texto) => {
+    const e = document.createElement(tag);
+    if (clase) e.className = clase;
+    if (texto != null) e.textContent = texto;
+    return e;
+  };
+
+  // ---------- Datos ----------
+  let tareas = JSON.parse(localStorage.getItem(CLAVE) || '[]');
+  let ajustes = Object.assign({ hora: '08:00', ultimoInforme: '' },
+    JSON.parse(localStorage.getItem(CLAVE_AJUSTES) || '{}'));
+  const guardar = () => localStorage.setItem(CLAVE, JSON.stringify(tareas));
+  const guardarAjustes = () => localStorage.setItem(CLAVE_AJUSTES, JSON.stringify(ajustes));
+
+  // Fechas como texto 'AAAA-MM-DD' en hora local
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const deIso = (s) => { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d); };
+  const hoyIso = () => iso(new Date());
+  const sumarDias = (s, n) => { const d = deIso(s); d.setDate(d.getDate() + n); return iso(d); };
+  const fechaLarga = (s) => {
+    const d = deIso(s);
+    return `${['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d.getDay()]} ${d.getDate()} de ${MESES[d.getMonth()]}`;
+  };
+  const diasEntre = (a, b) => Math.round((deIso(b) - deIso(a)) / 864e5);
+
+  const ordenar = (lista) => lista.slice().sort((a, b) =>
+    (a.fecha || '9999').localeCompare(b.fecha || '9999') ||
+    (a.hora || '99').localeCompare(b.hora || '99') ||
+    ({ alta: 0, normal: 1, baja: 2 }[a.prioridad] - { alta: 0, normal: 1, baja: 2 }[b.prioridad]));
+
+  function clasificar() {
+    const hoy = hoyIso();
+    const en7 = sumarDias(hoy, 7);
+    const pend = ordenar(tareas.filter((t) => !t.hecha));
+    return {
+      vencidas: pend.filter((t) => t.fecha && t.fecha < hoy),
+      hoy: pend.filter((t) => t.fecha === hoy),
+      proximas: pend.filter((t) => t.fecha && t.fecha > hoy && t.fecha <= en7),
+      sinFecha: pend.filter((t) => !t.fecha),
+      total: pend.length,
+    };
+  }
+
+  // ---------- Elemento de tarea ----------
+  function itemTarea(t, { mostrarFecha = true } = {}) {
+    const li = el('li', `tarea prio-${t.prioridad}${t.hecha ? ' hecha' : ''}`);
+    const check = el('input');
+    check.type = 'checkbox';
+    check.checked = !!t.hecha;
+    check.title = 'Marcar como hecha';
+    check.addEventListener('change', () => { t.hecha = check.checked; guardar(); render(); });
+    li.appendChild(check);
+
+    const cuerpo = el('button', 'tarea-cuerpo');
+    cuerpo.type = 'button';
+    cuerpo.appendChild(el('span', 'tarea-titulo', t.titulo));
+    const meta = [];
+    if (mostrarFecha && t.fecha) {
+      const d = diasEntre(hoyIso(), t.fecha);
+      meta.push(d === 0 ? 'hoy' : d === 1 ? 'mañana' : d === -1 ? 'ayer' :
+        d < 0 ? `hace ${-d} días` : fechaLarga(t.fecha));
+    }
+    if (t.hora) meta.push(t.hora);
+    if (t.prioridad === 'alta') meta.push('prioridad alta');
+    if (meta.length) cuerpo.appendChild(el('span', 'tarea-meta', meta.join(' · ')));
+    cuerpo.addEventListener('click', () => abrirForm(t));
+    li.appendChild(cuerpo);
+    return li;
+  }
+
+  function llenar(ul, lista, vacio, opts) {
+    ul.replaceChildren(...(lista.length ? lista.map((t) => itemTarea(t, opts)) : [el('li', 'vacio', vacio)]));
+  }
+
+  // ---------- Informe ----------
+  function renderInforme() {
+    const c = clasificar();
+    const h = new Date().getHours();
+    $('#informe-saludo').textContent = h < 13 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
+    $('#informe-fecha').textContent = fechaLarga(hoyIso()).replace(/^./, (x) => x.toUpperCase());
+    $('#informe-resumen').replaceChildren(
+      ...[[c.vencidas.length, 'vencidas', 'vencido'], [c.hoy.length, 'para hoy', 'hoy'],
+        [c.proximas.length, 'esta semana', 'proximas'], [c.total, 'pendientes', '']]
+        .map(([n, txt, cls]) => { const d = el('div', `cifra ${cls}`); d.append(el('strong', null, n), el('span', null, txt)); return d; }));
+    llenar($('#lista-vencidas'), c.vencidas, 'Nada vencido 🎉');
+    llenar($('#lista-hoy'), c.hoy, 'Nada vence hoy', { mostrarFecha: false });
+    llenar($('#lista-proximas'), c.proximas, 'Nada en los próximos días');
+    llenar($('#lista-sinfecha'), c.sinFecha, 'Sin pendientes sueltos');
+  }
+
+  function textoInforme() {
+    const c = clasificar();
+    const partes = [];
+    if (c.vencidas.length) partes.push(`${c.vencidas.length} vencida(s)`);
+    if (c.hoy.length) partes.push(`${c.hoy.length} vence(n) hoy`);
+    if (c.proximas.length) partes.push(`${c.proximas.length} en los próximos 7 días`);
+    const detalle = [...c.vencidas, ...c.hoy].slice(0, 4).map((t) => `• ${t.titulo}`).join('\n');
+    return (partes.length ? partes.join(', ') : `${c.total} pendiente(s), nada urgente`) + (detalle ? '\n' + detalle : '');
+  }
+
+  // ---------- Calendario ----------
+  let calMes = new Date(); calMes.setDate(1);
+
+  function renderCalendario() {
+    const anio = calMes.getFullYear(), mes = calMes.getMonth();
+    $('#cal-titulo').textContent = `${MESES[mes].replace(/^./, (x) => x.toUpperCase())} ${anio}`;
+    const grilla = $('#cal-grilla');
+    grilla.replaceChildren(...DIAS.map((d) => el('div', 'cal-dia-nombre', d)));
+
+    const primero = new Date(anio, mes, 1);
+    const inicio = new Date(anio, mes, 1 - ((primero.getDay() + 6) % 7));
+    const hoy = hoyIso();
+    const porFecha = {};
+    ordenar(tareas).forEach((t) => { if (t.fecha) (porFecha[t.fecha] ||= []).push(t); });
+
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() + i);
+      if (i === 35 && d.getMonth() !== mes) break;
+      const f = iso(d);
+      const celda = el('div', 'cal-celda' + (d.getMonth() !== mes ? ' fuera' : '') +
+        (f === hoy ? ' es-hoy' : '') + (i % 7 >= 5 ? ' finde' : ''));
+      const num = el('button', 'cal-num', d.getDate());
+      num.type = 'button';
+      num.title = 'Agregar tarea este día';
+      num.addEventListener('click', () => abrirForm(null, f));
+      celda.appendChild(num);
+      (porFecha[f] || []).forEach((t) => {
+        const chip = el('button', `chip prio-${t.prioridad}` + (t.hecha ? ' hecha' : '') +
+          (!t.hecha && f < hoy ? ' atrasada' : ''), (t.hora ? t.hora + ' ' : '') + t.titulo);
+        chip.type = 'button';
+        chip.title = t.titulo + (t.notas ? '\n' + t.notas : '');
+        chip.addEventListener('click', () => abrirForm(t));
+        celda.appendChild(chip);
+      });
+      grilla.appendChild(celda);
+    }
+  }
+
+  // ---------- Lista ----------
+  function renderLista() {
+    const q = $('#buscar').value.trim().toLowerCase();
+    const filtro = $('#filtro').value;
+    let lista = tareas.filter((t) => filtro === 'todas' || (filtro === 'hechas' ? t.hecha : !t.hecha));
+    if (q) lista = lista.filter((t) => (t.titulo + ' ' + (t.notas || '')).toLowerCase().includes(q));
+    llenar($('#lista-todas'), ordenar(lista), 'No hay tareas');
+  }
+
+  function render() { renderInforme(); renderCalendario(); renderLista(); }
+
+  // ---------- Formulario ----------
+  const dlg = $('#dlg-tarea');
+  const form = $('#form-tarea');
+  let editando = null;
+
+  function abrirForm(t, fecha) {
+    editando = t;
+    form.reset();
+    $('#dlg-titulo').textContent = t ? 'Editar tarea' : 'Nueva tarea';
+    $('#btn-borrar').hidden = !t;
+    form.titulo.value = t ? t.titulo : '';
+    form.fecha.value = t ? t.fecha || '' : fecha || '';
+    form.hora.value = t ? t.hora || '' : '';
+    form.prioridad.value = t ? t.prioridad : 'normal';
+    form.notas.value = t ? t.notas || '' : '';
+    dlg.showModal();
+    form.titulo.focus();
+  }
+
+  form.addEventListener('submit', () => {
+    const datos = {
+      titulo: form.titulo.value.trim(), fecha: form.fecha.value, hora: form.hora.value,
+      prioridad: form.prioridad.value, notas: form.notas.value.trim(),
+    };
+    if (!datos.titulo) return;
+    if (editando) Object.assign(editando, datos);
+    else tareas.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), hecha: false, creada: hoyIso(), ...datos });
+    guardar(); render();
+  });
+  $('#btn-cancelar').addEventListener('click', () => dlg.close());
+  $('#btn-borrar').addEventListener('click', () => {
+    if (editando && confirm(`¿Borrar "${editando.titulo}"?`)) {
+      tareas = tareas.filter((t) => t !== editando);
+      guardar(); render(); dlg.close();
+    }
+  });
+  $('#btn-nueva').addEventListener('click', () => abrirForm(null));
+
+  // ---------- Navegación ----------
+  document.querySelectorAll('.pestanas button').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('.pestanas button').forEach((x) => x.classList.toggle('activa', x === b));
+    document.querySelectorAll('.vista').forEach((v) => v.classList.toggle('activa', v.id === 'vista-' + b.dataset.vista));
+  }));
+  $('#cal-ant').addEventListener('click', () => { calMes.setMonth(calMes.getMonth() - 1); renderCalendario(); });
+  $('#cal-sig').addEventListener('click', () => { calMes.setMonth(calMes.getMonth() + 1); renderCalendario(); });
+  $('#cal-hoy').addEventListener('click', () => { calMes = new Date(); calMes.setDate(1); renderCalendario(); });
+  $('#buscar').addEventListener('input', renderLista);
+  $('#filtro').addEventListener('change', renderLista);
+
+  // ---------- Recordatorio de la mañana ----------
+  const hInput = $('#hora-informe');
+  hInput.value = ajustes.hora;
+  hInput.addEventListener('change', () => { ajustes.hora = hInput.value || '08:00'; guardarAjustes(); });
+
+  function estadoNotif() {
+    const e = $('#notif-estado');
+    if (!('Notification' in window)) { e.textContent = 'Este navegador no admite notificaciones. Usá la exportación .ics.'; return; }
+    e.textContent = {
+      granted: 'Notificaciones activas: recibirás el informe cada día a la hora elegida mientras la agenda esté abierta (puede quedar en una pestaña).',
+      denied: 'Las notificaciones están bloqueadas en este navegador. Usá la exportación .ics para recibir avisos en tu calendario.',
+      default: 'Activá las notificaciones para recibir el informe cada mañana.',
+    }[Notification.permission];
+    $('#btn-notif').hidden = Notification.permission === 'granted';
+  }
+  $('#btn-notif').addEventListener('click', () => Notification.requestPermission().then(estadoNotif));
+
+  function enviarInforme() {
+    ajustes.ultimoInforme = hoyIso(); guardarAjustes();
+    if ('Notification' in window && Notification.permission === 'granted') {
+      const n = new Notification('Agenda · informe del día', { body: textoInforme(), tag: 'informe-diario' });
+      n.onclick = () => { window.focus(); document.querySelector('[data-vista="informe"]').click(); n.close(); };
+    }
+  }
+
+  // Revisa cada minuto si ya pasó la hora del informe y todavía no se envió hoy.
+  function revisarInforme() {
+    const ahora = new Date();
+    const hhmm = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
+    if (ajustes.ultimoInforme !== hoyIso() && hhmm >= ajustes.hora) enviarInforme();
+    renderInforme(); // actualiza "vencidas / hoy" al cambiar el día
+  }
+
+  // ---------- Exportar .ics (avisos en el calendario del teléfono/computadora) ----------
+  // Fecha y hora locales -> 'AAAAMMDDTHHMMSSZ' en UTC (requerido para alarmas absolutas)
+  function utc(fecha, hora) {
+    const d = deIso(fecha);
+    const [h, m] = hora.split(':').map(Number);
+    d.setHours(h, m, 0, 0);
+    return d.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  }
+  function escICS(s) { return String(s).replace(/[\\;,]/g, (m) => '\\' + m).replace(/\n/g, '\\n'); }
+  $('#btn-ics').addEventListener('click', () => {
+    const [hh, mm] = ajustes.hora.split(':');
+    const sello = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+    const lineas = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Agenda//ES', 'CALSCALE:GREGORIAN'];
+    tareas.filter((t) => !t.hecha && t.fecha).forEach((t) => {
+      const f = t.fecha.replace(/-/g, '');
+      lineas.push('BEGIN:VEVENT', `UID:${t.id}@agenda`, `DTSTAMP:${sello}`);
+      if (t.hora) {
+        const ini = f + 'T' + t.hora.replace(':', '') + '00';
+        lineas.push(`DTSTART:${ini}`, `DTEND:${ini}`);
+      } else {
+        lineas.push(`DTSTART;VALUE=DATE:${f}`, `DTEND;VALUE=DATE:${sumarDias(t.fecha, 1).replace(/-/g, '')}`);
+      }
+      lineas.push(`SUMMARY:${escICS(t.titulo)}`);
+      if (t.notas) lineas.push(`DESCRIPTION:${escICS(t.notas)}`);
+      // Aviso el día del vencimiento a la hora del informe
+      lineas.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:Vence hoy: ${escICS(t.titulo)}`,
+        t.hora ? `TRIGGER;VALUE=DATE-TIME:${utc(t.fecha, ajustes.hora)}` : `TRIGGER:PT${+hh}H${+mm}M`, 'END:VALARM', 'END:VEVENT');
+    });
+    lineas.push('END:VCALENDAR');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([lineas.join('\r\n')], { type: 'text/calendar' }));
+    a.download = 'agenda.ics';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  // ---------- Inicio ----------
+  render();
+  estadoNotif();
+  revisarInforme();
+  setInterval(revisarInforme, 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); revisarInforme(); } });
+})();

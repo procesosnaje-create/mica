@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agenda</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Agenda</h1>
+    <nav class="pestanas">
+      <button data-vista="informe" class="activa">Informe del día</button>
+      <button data-vista="calendario">Calendario</button>
+      <button data-vista="pendientes">Pendientes</button>
+    </nav>
+    <button id="btn-nueva" class="primario">+ Nueva tarea</button>
+  </header>
+
+  <main>
+    <!-- Informe de la mañana -->
+    <section id="vista-informe" class="vista activa">
+      <div class="informe-cab">
+        <div>
+          <h2 id="informe-saludo">Buen día</h2>
+          <p id="informe-fecha" class="tenue"></p>
+        </div>
+        <div class="resumen" id="informe-resumen"></div>
+      </div>
+      <div class="informe-grupos">
+        <article class="grupo vencido"><h3>Vencidas</h3><ul id="lista-vencidas"></ul></article>
+        <article class="grupo hoy"><h3>Vencen hoy</h3><ul id="lista-hoy"></ul></article>
+        <article class="grupo proximas"><h3>Próximos 7 días</h3><ul id="lista-proximas"></ul></article>
+        <article class="grupo sinfecha"><h3>Pendientes sin fecha</h3><ul id="lista-sinfecha"></ul></article>
+      </div>
+      <div class="ajustes">
+        <h3>Recordatorio diario</h3>
+        <label>Hora del informe <input type="time" id="hora-informe" value="08:00"></label>
+        <button id="btn-notif">Activar notificaciones</button>
+        <button id="btn-ics">Exportar a mi calendario (.ics)</button>
+        <p class="tenue pequeno" id="notif-estado"></p>
+      </div>
+    </section>
+
+    <!-- Calendario -->
+    <section id="vista-calendario" class="vista">
+      <div class="cal-cab">
+        <button id="cal-ant" aria-label="Mes anterior">‹</button>
+        <h2 id="cal-titulo"></h2>
+        <button id="cal-sig" aria-label="Mes siguiente">›</button>
+        <button id="cal-hoy">Hoy</button>
+      </div>
+      <div class="cal-grilla" id="cal-grilla"></div>
+    </section>
+
+    <!-- Lista de pendientes -->
+    <section id="vista-pendientes" class="vista">
+      <div class="filtros">
+        <input type="search" id="buscar" placeholder="Buscar…">
+        <select id="filtro">
+          <option value="pendientes">Pendientes</option>
+          <option value="hechas">Hechas</option>
+          <option value="todas">Todas</option>
+        </select>
+      </div>
+      <ul id="lista-todas" class="lista-tareas"></ul>
+    </section>
+  </main>
+
+  <!-- Formulario de tarea -->
+  <dialog id="dlg-tarea">
+    <form method="dialog" id="form-tarea">
+      <h2 id="dlg-titulo">Nueva tarea</h2>
+      <label>Qué hay que hacer
+        <input name="titulo" required autocomplete="off">
+      </label>
+      <div class="fila">
+        <label>Vence el <input type="date" name="fecha"></label>
+        <label>Hora <input type="time" name="hora"></label>
+      </div>
+      <label>Prioridad
+        <select name="prioridad">
+          <option value="normal">Normal</option>
+          <option value="alta">Alta</option>
+          <option value="baja">Baja</option>
+        </select>
+      </label>
+      <label>Notas <textarea name="notas" rows="3"></textarea></label>
+      <div class="acciones">
+        <button type="button" id="btn-borrar" class="peligro">Borrar</button>
+        <span class="espacio"></span>
+        <button type="button" id="btn-cancelar">Cancelar</button>
+        <button type="submit" class="primario">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
