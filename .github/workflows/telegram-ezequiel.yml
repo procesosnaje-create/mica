@@ -1,0 +1,28 @@
+# Manda a Ezequiel por Telegram las tareas de la agenda y le recuerda lo pendiente a las 8.
+name: Telegram Ezequiel
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: telegram-ezequiel
+  cancel-in-progress: false
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Instalar
+        working-directory: agenda/bot
+        run: npm install --no-audit --no-fund
+      - name: Revisar y mandar
+        working-directory: agenda/bot
+        run: node ezequiel.mjs
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
