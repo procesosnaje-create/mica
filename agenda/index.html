@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Agenda</title>
   <link rel="stylesheet" href="estilos.css">
+  <style>
+    .ver { display: inline-flex; align-items: center; gap: .4em; font-size: .9em; }
+    .check { display: flex !important; flex-direction: row !important; align-items: center; gap: .5em; }
+    .check input { width: auto; margin: 0; }
+  </style>
 </head>
 <body>
   <header class="top">
@@ -14,6 +19,7 @@
       <button data-vista="calendario">Calendario</button>
       <button data-vista="pendientes">Pendientes</button>
     </nav>
+    <label class="ver">Ver <select id="ver"></select></label>
     <span id="usuario" class="usuario" hidden>
       <span id="usuario-nombre"></span>
       <button id="btn-salir" type="button">Salir</button>
@@ -99,7 +105,9 @@
           <option value="baja">Baja</option>
         </select>
       </label>
-      <label>Responsable <input name="responsable" autocomplete="off" placeholder="¿Quién se encarga?"></label>
+      <label>Responsable <select name="responsable"></select></label>
+      <label class="check"><input type="checkbox" name="privada"> 🔒 Tarea privada</label>
+      <p id="privada-ayuda" class="tenue pequeno"></p>
       <label>Notas <textarea name="notas" rows="3"></textarea></label>
       <p id="dlg-autor" class="tenue pequeno"></p>
       <div class="acciones">
