@@ -1,7 +1,6 @@
 // Agenda: tareas con vencimiento, calendario e informe diario.
-// Los datos se guardan en el navegador (localStorage).
+// Las tareas se guardan con datos.js (Firebase compartido o, si no está configurado, el navegador).
 (function () {
-  const CLAVE = 'agenda.tareas.v1';
   const CLAVE_AJUSTES = 'agenda.ajustes.v1';
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
     'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -16,10 +15,11 @@
   };
 
   // ---------- Datos ----------
-  let tareas = JSON.parse(localStorage.getItem(CLAVE) || '[]');
+  const almacen = window.AgendaDatos;
+  let tareas = [];
+  let datosListos = false;
   let ajustes = Object.assign({ hora: '08:00', ultimoInforme: '' },
     JSON.parse(localStorage.getItem(CLAVE_AJUSTES) || '{}'));
-  const guardar = () => localStorage.setItem(CLAVE, JSON.stringify(tareas));
   const guardarAjustes = () => localStorage.setItem(CLAVE_AJUSTES, JSON.stringify(ajustes));
 
   // Fechas como texto 'AAAA-MM-DD' en hora local
@@ -58,7 +58,7 @@
     check.type = 'checkbox';
     check.checked = !!t.hecha;
     check.title = 'Marcar como hecha';
-    check.addEventListener('change', () => { t.hecha = check.checked; guardar(); render(); });
+    check.addEventListener('change', () => almacen.actualizar(t.id, { hecha: check.checked }));
     li.appendChild(check);
 
     const cuerpo = el('button', 'tarea-cuerpo');
@@ -71,6 +71,7 @@
         d < 0 ? `hace ${-d} días` : fechaLarga(t.fecha));
     }
     if (t.hora) meta.push(t.hora);
+    if (t.responsable) meta.push('👤 ' + t.responsable);
     if (t.prioridad === 'alta') meta.push('prioridad alta');
     if (meta.length) cuerpo.appendChild(el('span', 'tarea-meta', meta.join(' · ')));
     cuerpo.addEventListener('click', () => abrirForm(t));
@@ -172,6 +173,8 @@
     form.hora.value = t ? t.hora || '' : '';
     form.prioridad.value = t ? t.prioridad : 'normal';
     form.notas.value = t ? t.notas || '' : '';
+    form.responsable.value = t ? t.responsable || '' : '';
+    $('#dlg-autor').textContent = t && t.creadaPor ? `Creada por ${t.creadaPor}` : '';
     dlg.showModal();
     form.titulo.focus();
   }
@@ -180,17 +183,17 @@
     const datos = {
       titulo: form.titulo.value.trim(), fecha: form.fecha.value, hora: form.hora.value,
       prioridad: form.prioridad.value, notas: form.notas.value.trim(),
+      responsable: form.responsable.value.trim(),
     };
     if (!datos.titulo) return;
-    if (editando) Object.assign(editando, datos);
-    else tareas.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), hecha: false, creada: hoyIso(), ...datos });
-    guardar(); render();
+    if (editando) almacen.actualizar(editando.id, datos);
+    else almacen.agregar({ hecha: false, creada: hoyIso(), ...datos });
   });
   $('#btn-cancelar').addEventListener('click', () => dlg.close());
   $('#btn-borrar').addEventListener('click', () => {
     if (editando && confirm(`¿Borrar "${editando.titulo}"?`)) {
-      tareas = tareas.filter((t) => t !== editando);
-      guardar(); render(); dlg.close();
+      almacen.borrar(editando.id);
+      dlg.close();
     }
   });
   $('#btn-nueva').addEventListener('click', () => abrirForm(null));
@@ -233,6 +236,7 @@
 
   // Revisa cada minuto si ya pasó la hora del informe y todavía no se envió hoy.
   function revisarInforme() {
+    if (!datosListos) return;
     const ahora = new Date();
     const hhmm = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
     if (ajustes.ultimoInforme !== hoyIso() && hhmm >= ajustes.hora) enviarInforme();
@@ -278,7 +282,13 @@
   // ---------- Inicio ----------
   render();
   estadoNotif();
-  revisarInforme();
+  almacen.iniciar((lista) => {
+    tareas = lista;
+    const primera = !datosListos;
+    datosListos = true;
+    render();
+    if (primera) revisarInforme();
+  });
   setInterval(revisarInforme, 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); revisarInforme(); } });
 })();

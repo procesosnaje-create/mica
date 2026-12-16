@@ -1,0 +1,21 @@
+rules_version = '2';
+
+// Reglas de acceso de la agenda compartida.
+// Solo las cuentas de Google de esta lista pueden ver y editar las tareas.
+// Para sumar a alguien, agregá su mail (en minúsculas) y tocá "Publicar".
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function esDelEquipo() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in [
+          'tu-mail@gmail.com',
+          'companero@gmail.com'
+        ];
+    }
+
+    match /tareas/{tarea} {
+      allow read, write: if esDelEquipo();
+    }
+  }
+}

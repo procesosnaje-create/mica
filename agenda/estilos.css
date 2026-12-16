@@ -140,3 +140,19 @@ dialog input, dialog select, dialog textarea {
   .cal-celda { min-height: 4.5rem; }
   .chip { font-size: .65rem; }
 }
+
+/* Usuario y acceso (agenda compartida) */
+.usuario { display: flex; align-items: center; gap: .5rem; font-size: .9rem; color: var(--tenue); }
+.usuario[hidden], .login[hidden], [hidden] { display: none !important; }
+.login {
+  position: fixed; inset: 0; z-index: 20; background: var(--fondo);
+  display: flex; align-items: center; justify-content: center; padding: 1rem;
+}
+.login-caja {
+  background: var(--papel); border: 1px solid var(--linea); border-radius: 14px;
+  padding: 2rem; max-width: 380px; text-align: center; display: flex; flex-direction: column; gap: .8rem;
+}
+.login-caja h2 { margin: 0; }
+.login-caja p { margin: 0; color: var(--tenue); }
+#dlg-autor { margin: 0; }
+#dlg-autor:empty { display: none; }
