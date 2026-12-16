@@ -5,6 +5,8 @@
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
     'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  // Mails del equipo (los mismos que autorizan las reglas de Firestore).
+  const EQUIPO = ['l.marcellonaje@gmail.com', 's.martinnaje@gmail.com', 'najeingenieria@gmail.com'];
 
   const $ = (s) => document.querySelector(s);
   const el = (tag, clase, texto) => {
@@ -18,9 +20,33 @@
   const almacen = window.AgendaDatos;
   let tareas = [];
   let datosListos = false;
-  let ajustes = Object.assign({ hora: '08:00', ultimoInforme: '' },
+  let ajustes = Object.assign({ hora: '08:00', ultimoInforme: '', ver: 'mias' },
     JSON.parse(localStorage.getItem(CLAVE_AJUSTES) || '{}'));
   const guardarAjustes = () => localStorage.setItem(CLAVE_AJUSTES, JSON.stringify(ajustes));
+
+  // ---------- Personas ----------
+  const yo = () => (almacen.yo ? almacen.yo() : '');
+  const corto = (email) => (email || '').split('@')[0];
+  // A quién le toca: el responsable o, si no tiene, quien la creó.
+  const duenio = (t) => (t.responsable || t.creadorEmail || '').toLowerCase();
+  const esMiaCreada = (t) => !almacen.compartida || !t.creadorEmail || t.creadorEmail === yo();
+
+  // Tareas que se muestran según el selector "Ver".
+  function visibles() {
+    const v = ajustes.ver;
+    if (v === 'todas') return tareas;
+    if (v === 'mias') return yo() ? tareas.filter((t) => duenio(t) === yo()) : tareas;
+    return tareas.filter((t) => duenio(t) === v);
+  }
+
+  function llenarSelectVer() {
+    const sel = $('#ver');
+    const opciones = [['mias', 'Mis tareas'], ['todas', 'Todo el equipo'],
+      ...EQUIPO.filter((m) => m !== yo()).map((m) => [m, 'De ' + corto(m)])];
+    if (!opciones.some(([v]) => v === ajustes.ver)) ajustes.ver = 'mias';
+    sel.replaceChildren(...opciones.map(([v, txt]) => { const o = el('option', null, txt); o.value = v; return o; }));
+    sel.value = ajustes.ver;
+  }
 
   // Fechas como texto 'AAAA-MM-DD' en hora local
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -41,7 +67,7 @@
   function clasificar() {
     const hoy = hoyIso();
     const en7 = sumarDias(hoy, 7);
-    const pend = ordenar(tareas.filter((t) => !t.hecha));
+    const pend = ordenar(visibles().filter((t) => !t.hecha));
     return {
       vencidas: pend.filter((t) => t.fecha && t.fecha < hoy),
       hoy: pend.filter((t) => t.fecha === hoy),
@@ -63,7 +89,7 @@
 
     const cuerpo = el('button', 'tarea-cuerpo');
     cuerpo.type = 'button';
-    cuerpo.appendChild(el('span', 'tarea-titulo', t.titulo));
+    cuerpo.appendChild(el('span', 'tarea-titulo', (t.privada ? '🔒 ' : '') + t.titulo));
     const meta = [];
     if (mostrarFecha && t.fecha) {
       const d = diasEntre(hoyIso(), t.fecha);
@@ -71,7 +97,7 @@
         d < 0 ? `hace ${-d} días` : fechaLarga(t.fecha));
     }
     if (t.hora) meta.push(t.hora);
-    if (t.responsable) meta.push('👤 ' + t.responsable);
+    if (duenio(t)) meta.push('👤 ' + (duenio(t) === yo() ? 'yo' : corto(duenio(t))));
     if (t.prioridad === 'alta') meta.push('prioridad alta');
     if (meta.length) cuerpo.appendChild(el('span', 'tarea-meta', meta.join(' · ')));
     cuerpo.addEventListener('click', () => abrirForm(t));
@@ -122,7 +148,7 @@
     const inicio = new Date(anio, mes, 1 - ((primero.getDay() + 6) % 7));
     const hoy = hoyIso();
     const porFecha = {};
-    ordenar(tareas).forEach((t) => { if (t.fecha) (porFecha[t.fecha] ||= []).push(t); });
+    ordenar(visibles()).forEach((t) => { if (t.fecha) (porFecha[t.fecha] ||= []).push(t); });
 
     for (let i = 0; i < 42; i++) {
       const d = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() + i);
@@ -137,9 +163,9 @@
       celda.appendChild(num);
       (porFecha[f] || []).forEach((t) => {
         const chip = el('button', `chip prio-${t.prioridad}` + (t.hecha ? ' hecha' : '') +
-          (!t.hecha && f < hoy ? ' atrasada' : ''), (t.hora ? t.hora + ' ' : '') + t.titulo);
+          (!t.hecha && f < hoy ? ' atrasada' : ''), (t.privada ? '🔒 ' : '') + (t.hora ? t.hora + ' ' : '') + t.titulo);
         chip.type = 'button';
-        chip.title = t.titulo + (t.notas ? '\n' + t.notas : '');
+        chip.title = t.titulo + (duenio(t) ? '\n👤 ' + duenio(t) : '') + (t.notas ? '\n' + t.notas : '');
         chip.addEventListener('click', () => abrirForm(t));
         celda.appendChild(chip);
       });
@@ -151,7 +177,7 @@
   function renderLista() {
     const q = $('#buscar').value.trim().toLowerCase();
     const filtro = $('#filtro').value;
-    let lista = tareas.filter((t) => filtro === 'todas' || (filtro === 'hechas' ? t.hecha : !t.hecha));
+    let lista = visibles().filter((t) => filtro === 'todas' || (filtro === 'hechas' ? t.hecha : !t.hecha));
     if (q) lista = lista.filter((t) => (t.titulo + ' ' + (t.notas || '')).toLowerCase().includes(q));
     llenar($('#lista-todas'), ordenar(lista), 'No hay tareas');
   }
@@ -163,6 +189,15 @@
   const form = $('#form-tarea');
   let editando = null;
 
+  function llenarResponsables(actual) {
+    const mails = [...EQUIPO];
+    if (actual && !mails.includes(actual)) mails.push(actual);
+    form.responsable.replaceChildren(
+      ...(almacen.compartida ? [] : [Object.assign(el('option', null, 'Sin asignar'), { value: '' })]),
+      ...mails.map((m) => Object.assign(el('option', null, m === yo() ? `${m} (yo)` : m), { value: m })));
+    form.responsable.value = actual || '';
+  }
+
   function abrirForm(t, fecha) {
     editando = t;
     form.reset();
@@ -173,8 +208,16 @@
     form.hora.value = t ? t.hora || '' : '';
     form.prioridad.value = t ? t.prioridad : 'normal';
     form.notas.value = t ? t.notas || '' : '';
-    form.responsable.value = t ? t.responsable || '' : '';
-    $('#dlg-autor').textContent = t && t.creadaPor ? `Creada por ${t.creadaPor}` : '';
+    llenarResponsables(t ? duenio(t) : yo());
+    form.privada.checked = !!(t && t.privada);
+    // Solo quien creó la tarea puede hacerla privada o pública.
+    const puedeCambiarPrivada = !t || esMiaCreada(t);
+    form.privada.disabled = !puedeCambiarPrivada;
+    $('#privada-ayuda').textContent = puedeCambiarPrivada
+      ? 'Si la marcás, solo vos la ves (aunque se la asignes a otra persona).'
+      : 'Solo quien creó la tarea puede cambiar esto.';
+    $('#dlg-autor').textContent = t && (t.creadaPor || t.creadorEmail)
+      ? `Creada por ${t.creadaPor || t.creadorEmail}${t.creadorEmail && t.creadaPor ? ' (' + t.creadorEmail + ')' : ''}` : '';
     dlg.showModal();
     form.titulo.focus();
   }
@@ -183,8 +226,9 @@
     const datos = {
       titulo: form.titulo.value.trim(), fecha: form.fecha.value, hora: form.hora.value,
       prioridad: form.prioridad.value, notas: form.notas.value.trim(),
-      responsable: form.responsable.value.trim(),
+      responsable: form.responsable.value,
     };
+    if (!form.privada.disabled) datos.privada = form.privada.checked;
     if (!datos.titulo) return;
     if (editando) almacen.actualizar(editando.id, datos);
     else almacen.agregar({ hecha: false, creada: hoyIso(), ...datos });
@@ -208,6 +252,7 @@
   $('#cal-hoy').addEventListener('click', () => { calMes = new Date(); calMes.setDate(1); renderCalendario(); });
   $('#buscar').addEventListener('input', renderLista);
   $('#filtro').addEventListener('change', renderLista);
+  $('#ver').addEventListener('change', () => { ajustes.ver = $('#ver').value; guardarAjustes(); render(); });
 
   // ---------- Recordatorio de la mañana ----------
   const hInput = $('#hora-informe');
@@ -251,12 +296,12 @@
     d.setHours(h, m, 0, 0);
     return d.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   }
-  function escICS(s) { return String(s).replace(/[\\;,]/g, (m) => '\\' + m).replace(/\n/g, '\\n'); }
+  function escICS(s) { return String(s).replace(/[\;,]/g, (m) => '\\' + m).replace(/\n/g, '\\n'); }
   $('#btn-ics').addEventListener('click', () => {
     const [hh, mm] = ajustes.hora.split(':');
     const sello = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
     const lineas = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Agenda//ES', 'CALSCALE:GREGORIAN'];
-    tareas.filter((t) => !t.hecha && t.fecha).forEach((t) => {
+    visibles().filter((t) => !t.hecha && t.fecha).forEach((t) => {
       const f = t.fecha.replace(/-/g, '');
       lineas.push('BEGIN:VEVENT', `UID:${t.id}@agenda`, `DTSTAMP:${sello}`);
       if (t.hora) {
@@ -280,12 +325,14 @@
   });
 
   // ---------- Inicio ----------
+  llenarSelectVer();
   render();
   estadoNotif();
   almacen.iniciar((lista) => {
     tareas = lista;
     const primera = !datosListos;
     datosListos = true;
+    llenarSelectVer(); // ya se sabe quién entró
     render();
     if (primera) revisarInforme();
   });
