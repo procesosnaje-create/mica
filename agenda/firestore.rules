@@ -1,21 +1,33 @@
 rules_version = '2';
-
-// Reglas de acceso de la agenda compartida.
-// Solo las cuentas de Google de esta lista pueden ver y editar las tareas.
-// Para sumar a alguien, agregá su mail (en minúsculas) y tocá "Publicar".
 service cloud.firestore {
   match /databases/{database}/documents {
+    function miEmail() {
+      return request.auth.token.email.lower();
+    }
     function esDelEquipo() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email.lower() in [
-          'tu-mail@gmail.com',
-          'companero@gmail.com'
+        && miEmail() in [
+          'l.marcellonaje@gmail.com',
+          's.martinnaje@gmail.com',
+          'najeingenieria@gmail.com'
         ];
     }
-
+    // Una tarea privada solo la ve (y la toca) quien la creó.
+    function puedeVer(t) {
+      return t.privada == false || t.creadorEmail == miEmail();
+    }
     match /tareas/{tarea} {
-      allow read, write: if esDelEquipo();
+      allow read: if esDelEquipo() && puedeVer(resource.data);
+      allow create: if esDelEquipo()
+        && request.resource.data.creadorEmail == miEmail()
+        && request.resource.data.privada is bool;
+      allow update: if esDelEquipo() && puedeVer(resource.data)
+        && request.resource.data.creadorEmail == resource.data.creadorEmail
+        && request.resource.data.privada is bool
+        && (request.resource.data.privada == resource.data.privada
+            || resource.data.creadorEmail == miEmail());
+      allow delete: if esDelEquipo() && puedeVer(resource.data);
     }
   }
 }
