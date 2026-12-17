@@ -4,6 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Agenda</title>
+  <meta name="theme-color" content="#3d6b5e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Agenda">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="iconos/icono.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="iconos/icono-180.png">
   <link rel="stylesheet" href="estilos.css">
   <style>
     .ver { display: inline-flex; align-items: center; gap: .4em; font-size: .9em; }
@@ -20,6 +26,8 @@
       <button data-vista="pendientes">Pendientes</button>
     </nav>
     <label class="ver">Ver <select id="ver"></select></label>
+    <label class="ver">Categoría <select id="cat-filtro"></select></label>
+    <button id="btn-instalar" type="button" hidden>📲 Instalar app</button>
     <span id="usuario" class="usuario" hidden>
       <span id="usuario-nombre"></span>
       <button id="btn-salir" type="button">Salir</button>
@@ -50,7 +58,7 @@
       <div class="informe-grupos">
         <article class="grupo vencido"><h3>Vencidas</h3><ul id="lista-vencidas"></ul></article>
         <article class="grupo hoy"><h3>Vencen hoy</h3><ul id="lista-hoy"></ul></article>
-        <article class="grupo proximas"><h3>Próximos 7 días</h3><ul id="lista-proximas"></ul></article>
+        <article class="grupo proximas"><h3>Próximos días</h3><ul id="lista-proximas"></ul></article>
         <article class="grupo sinfecha"><h3>Pendientes sin fecha</h3><ul id="lista-sinfecha"></ul></article>
       </div>
       <div class="ajustes">
@@ -65,11 +73,17 @@
     <!-- Calendario -->
     <section id="vista-calendario" class="vista">
       <div class="cal-cab">
-        <button id="cal-ant" aria-label="Mes anterior">‹</button>
+        <button id="cal-ant" aria-label="Anterior">‹</button>
         <h2 id="cal-titulo"></h2>
-        <button id="cal-sig" aria-label="Mes siguiente">›</button>
+        <button id="cal-sig" aria-label="Siguiente">›</button>
         <button id="cal-hoy">Hoy</button>
+        <span class="espacio"></span>
+        <div class="segmento" role="group" aria-label="Vista del calendario">
+          <button type="button" data-modo="mes">Mes</button>
+          <button type="button" data-modo="semana">Semana</button>
+        </div>
       </div>
+      <p class="tenue pequeno cal-ayuda">Arrastrá una tarea a otro día para cambiarle la fecha. Tocá un número de día para crear una tarea ahí.</p>
       <div class="cal-grilla" id="cal-grilla"></div>
     </section>
 
@@ -98,16 +112,51 @@
         <label>Vence el <input type="date" name="fecha"></label>
         <label>Hora <input type="time" name="hora"></label>
       </div>
-      <label>Prioridad
-        <select name="prioridad">
-          <option value="normal">Normal</option>
-          <option value="alta">Alta</option>
-          <option value="baja">Baja</option>
-        </select>
-      </label>
+      <div class="fila">
+        <label>Prioridad
+          <select name="prioridad">
+            <option value="normal">Normal</option>
+            <option value="alta">Alta</option>
+            <option value="baja">Baja</option>
+          </select>
+        </label>
+        <label>Categoría
+          <input name="categoria" list="lista-categorias" autocomplete="off" placeholder="Ej.: Obras">
+          <datalist id="lista-categorias"></datalist>
+        </label>
+      </div>
+      <div class="fila">
+        <label>Se repite
+          <select name="repetir">
+            <option value="">No</option>
+            <option value="diaria">Todos los días</option>
+            <option value="habiles">Días hábiles (lun a vie)</option>
+            <option value="semanal">Cada semana</option>
+            <option value="quincenal">Cada 2 semanas</option>
+            <option value="mensual">Cada mes</option>
+            <option value="anual">Cada año</option>
+          </select>
+        </label>
+        <label>Avisarme antes
+          <select name="avisar">
+            <option value="0">Solo el día que vence</option>
+            <option value="1">1 día antes</option>
+            <option value="2">2 días antes</option>
+            <option value="3">3 días antes</option>
+            <option value="7">1 semana antes</option>
+            <option value="14">2 semanas antes</option>
+            <option value="30">1 mes antes</option>
+          </select>
+        </label>
+      </div>
       <label>Responsable <select name="responsable"></select></label>
       <label class="check"><input type="checkbox" name="privada"> 🔒 Tarea privada</label>
       <p id="privada-ayuda" class="tenue pequeno"></p>
+      <div class="subtareas-caja">
+        <span class="etiqueta">Subtareas <span id="sub-progreso"></span></span>
+        <ul id="subtareas" class="subtareas"></ul>
+        <input id="nueva-sub" autocomplete="off" placeholder="+ Agregar un paso (Enter)">
+      </div>
       <label>Notas <textarea name="notas" rows="3"></textarea></label>
       <p id="dlg-autor" class="tenue pequeno"></p>
       <p class="ezequiel"><button type="button" id="btn-ezequiel">📨 Guardar y mandar a Ezequiel</button>
