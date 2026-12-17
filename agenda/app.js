@@ -104,12 +104,43 @@
       // Si estaba atrasada, salta a la primera fecha desde hoy.
       while (prox < hoyIso()) prox = siguienteFecha(prox, t.repetir, diaOriginal);
       const copia = {};
-      ['titulo', 'hora', 'prioridad', 'notas', 'responsable', 'privada', 'categoria', 'repetir', 'avisar']
+      ['titulo', 'hora', 'prioridad', 'notas', 'responsable', 'privada', 'visiblePara', 'categoria', 'repetir', 'avisar']
         .forEach((k) => { if (t[k] !== undefined) copia[k] = t[k]; });
       copia.subtareas = (t.subtareas || []).map((x) => ({ texto: x.texto, hecha: false }));
       almacen.agregar({ ...copia, fecha: prox, diaOriginal, hecha: false, creada: hoyIso() });
     }
     almacen.actualizar(t.id, cambios);
+  }
+
+  // ---------- Quién ve cada tarea ----------
+  // privada false: todo el equipo. privada true: quien la creó y los mails de visiblePara.
+  const iconoVis = (t) => (!t.privada ? '' : (t.visiblePara || []).length ? '👁 ' : '🔒 ');
+  function modoVis(t) { return !t || !t.privada ? 'equipo' : (t.visiblePara || []).length ? 'elegidas' : 'yo'; }
+  function renderPersonas(elegidas) {
+    $('#vis-personas').replaceChildren(...EQUIPO.filter((m) => m !== yo()).map((m) => {
+      const l = el('label', 'check');
+      const c = el('input');
+      c.type = 'checkbox';
+      c.value = m;
+      c.checked = elegidas.includes(m);
+      l.append(c, ' ' + m);
+      return l;
+    }));
+  }
+  function actualizarVis() {
+    const modo = form.vis.value;
+    $('#vis-personas').hidden = modo !== 'elegidas';
+    // Al elegir personas, se marca sola la responsable (si no soy yo).
+    const resp = form.responsable.value;
+    if (modo === 'elegidas' && resp && resp !== yo()) {
+      const c = $(`#vis-personas input[value="${CSS.escape(resp)}"]`);
+      if (c) c.checked = true;
+    }
+    const fs = $('#visibilidad');
+    $('#privada-ayuda').textContent = fs.disabled ? 'Solo quien creó la tarea puede cambiar quién la ve.'
+      : modo === 'equipo' ? 'La ven todas las personas del equipo.'
+        : modo === 'yo' ? 'Solo vos la ves, aunque se la asignes a otra persona.'
+          : 'La ven vos y las personas que marques. Ellas también pueden editarla y marcarla como hecha.';
   }
 
   // ---------- Posponer ----------
@@ -174,7 +205,7 @@
 
     const cuerpo = el('button', 'tarea-cuerpo');
     cuerpo.type = 'button';
-    const tit = el('span', 'tarea-titulo', (t.privada ? '🔒 ' : '') + t.titulo);
+    const tit = el('span', 'tarea-titulo', iconoVis(t) + t.titulo);
     const punto = puntoCategoria(t);
     if (punto) tit.append(' ', punto);
     cuerpo.appendChild(tit);
@@ -187,6 +218,7 @@
     if (t.hora) meta.push(t.hora);
     if (duenio(t)) meta.push('👤 ' + (duenio(t) === yo() ? 'yo' : corto(duenio(t))));
     if (t.prioridad === 'alta') meta.push('prioridad alta');
+    if (t.privada && (t.visiblePara || []).length) meta.push('👁 ' + t.visiblePara.map(corto).join(', '));
     if (t.repetir) meta.push('🔁 ' + REPETIR[t.repetir]);
     if (Number(t.avisar) > 0 && !t.hecha && t.fecha && t.fecha > hoyIso()) meta.push(`⏰ aviso ${t.avisar} día(s) antes`);
     const subs = t.subtareas || [];
@@ -248,7 +280,7 @@
   function chipTarea(t, f, hoy) {
     const chip = el('button', `chip prio-${t.prioridad}` + (t.hecha ? ' hecha' : '') +
       (!t.hecha && f < hoy ? ' atrasada' : ''),
-      (t.prioridad === 'alta' ? '! ' : '') + (t.privada ? '🔒 ' : '') + (t.repetir ? '🔁 ' : '') +
+      (t.prioridad === 'alta' ? '! ' : '') + iconoVis(t) + (t.repetir ? '🔁 ' : '') +
       (t.hora ? t.hora + ' ' : '') + t.titulo);
     chip.type = 'button';
     const c = colorCategoria(t.categoria);
@@ -368,13 +400,12 @@
     subsEdit = t ? (t.subtareas || []).map((x) => ({ ...x })) : [];
     renderSubtareas();
     llenarResponsables(t ? duenio(t) : yo());
-    form.privada.checked = !!(t && t.privada);
-    // Solo quien creó la tarea puede hacerla privada o pública.
-    const puedeCambiarPrivada = !t || esMiaCreada(t);
-    form.privada.disabled = !puedeCambiarPrivada;
-    $('#privada-ayuda').textContent = puedeCambiarPrivada
-      ? 'Si la marcás, solo vos la ves (aunque se la asignes a otra persona).'
-      : 'Solo quien creó la tarea puede cambiar esto.';
+    // Solo quien creó la tarea puede cambiar quién la ve.
+    $('#visibilidad').hidden = !almacen.compartida;
+    $('#visibilidad').disabled = !(!t || esMiaCreada(t));
+    renderPersonas(t ? t.visiblePara || [] : []);
+    form.vis.value = modoVis(t);
+    actualizarVis();
     $('#dlg-autor').textContent = t && (t.creadaPor || t.creadorEmail)
       ? `Creada por ${t.creadaPor || t.creadorEmail}${t.creadorEmail && t.creadaPor ? ' (' + t.creadorEmail + ')' : ''}` : '';
     form.dataset.ezequiel = '';
@@ -397,7 +428,12 @@
     };
     // Si cambió la fecha de una tarea que se repite, ese pasa a ser el día del mes de referencia.
     if (datos.fecha && (!editando || editando.fecha !== datos.fecha)) datos.diaOriginal = deIso(datos.fecha).getDate();
-    if (!form.privada.disabled) datos.privada = form.privada.checked;
+    if (!$('#visibilidad').disabled && almacen.compartida) {
+      const elegidas = [...document.querySelectorAll('#vis-personas input:checked')].map((c) => c.value);
+      const modo = form.vis.value === 'elegidas' && !elegidas.length ? 'yo' : form.vis.value;
+      datos.privada = modo !== 'equipo';
+      datos.visiblePara = modo === 'elegidas' ? elegidas : [];
+    }
     // Botón "mandar a Ezequiel": el bot (GitHub Actions) la envía por Telegram y se la recuerda a las 8.
     if (form.dataset.ezequiel === '1') Object.assign(datos, { paraEzequiel: true, ezEnviada: false, ezListo: false, hecha: false });
     if (!datos.titulo) return;
@@ -405,6 +441,8 @@
     else almacen.agregar({ hecha: false, creada: hoyIso(), ...datos });
   });
   $('#btn-cancelar').addEventListener('click', () => dlg.close());
+  document.querySelectorAll('input[name="vis"]').forEach((r) => r.addEventListener('change', actualizarVis));
+  form.responsable.addEventListener('change', actualizarVis);
 
   // ---------- Subtareas ----------
   let subsEdit = [];

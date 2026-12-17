@@ -44,6 +44,10 @@ Cada tarea puede tener:
   último día.
 - **Avisarme antes**: 1, 2, 3 días, 1 o 2 semanas o 1 mes antes del vencimiento. Desde ese
   día aparece en "Próximos días", en la notificación diaria y como alarma en el `.ics`.
+- **Quién la puede ver** (agenda compartida): todo el equipo, solo yo, o solo las personas
+  que elijas de la lista del equipo. Las elegidas también pueden editarla y marcarla como
+  hecha; solo quien la creó puede cambiar quién la ve. Lo controlan las reglas de
+  `firestore.rules`, que hay que publicar en la consola de Firebase cada vez que cambian.
 - **Subtareas**: pasos con su casilla; se ve el avance (por ejemplo ☑ 2/5).
 - **Posponer**: los botones **Mañana** y **+1 sem** aparecen al pasar el mouse (en el celular,
   debajo de cada tarea).
