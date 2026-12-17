@@ -53,7 +53,14 @@
         import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js'),
       ]);
       const appFb = app.initializeApp(config);
-      fb = { ...auth, ...store, auth: auth.getAuth(appFb), db: store.getFirestore(appFb) };
+      // Caché local: sin internet se ven las últimas tareas y los cambios se suben al volver la conexión.
+      let db;
+      try {
+        db = store.initializeFirestore(appFb, {
+          localCache: store.persistentLocalCache({ tabManager: store.persistentMultipleTabManager() }),
+        });
+      } catch (e) { db = store.getFirestore(appFb); }
+      fb = { ...auth, ...store, auth: auth.getAuth(appFb), db };
       fb.col = fb.collection(fb.db, 'tareas');
     }
 
