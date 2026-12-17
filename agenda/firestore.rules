@@ -13,19 +13,28 @@ service cloud.firestore {
           'najeingenieria@gmail.com'
         ];
     }
-    // Una tarea privada solo la ve (y la toca) quien la creó.
+    // Quién ve cada tarea: si no es privada, todo el equipo; si es privada,
+    // quien la creó y las personas que eligió (lista visiblePara).
     function puedeVer(t) {
-      return t.privada == false || t.creadorEmail == miEmail();
+      return t.privada == false
+        || t.creadorEmail == miEmail()
+        || miEmail() in t.get('visiblePara', []);
+    }
+    function visibilidadValida(d) {
+      return d.privada is bool && d.get('visiblePara', []) is list
+        && d.get('visiblePara', []).size() <= 20;
     }
     match /tareas/{tarea} {
       allow read: if esDelEquipo() && puedeVer(resource.data);
       allow create: if esDelEquipo()
         && request.resource.data.creadorEmail == miEmail()
-        && request.resource.data.privada is bool;
+        && visibilidadValida(request.resource.data);
+      // Solo quien creó la tarea puede cambiar quién la ve.
       allow update: if esDelEquipo() && puedeVer(resource.data)
         && request.resource.data.creadorEmail == resource.data.creadorEmail
-        && request.resource.data.privada is bool
-        && (request.resource.data.privada == resource.data.privada
+        && visibilidadValida(request.resource.data)
+        && ((request.resource.data.privada == resource.data.privada
+             && request.resource.data.get('visiblePara', []) == resource.data.get('visiblePara', []))
             || resource.data.creadorEmail == miEmail());
       allow delete: if esDelEquipo() && puedeVer(resource.data);
     }

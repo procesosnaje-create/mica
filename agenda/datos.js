@@ -3,7 +3,7 @@
 //   (Firestore) y cada persona entra con su cuenta de Google.
 // - Si no, se guardan solo en este navegador (localStorage).
 // Cada tarea guarda quién la creó (creadorEmail), a quién está asignada (responsable)
-// y si es privada (solo la ve quien la creó).
+// y quién la ve: privada false = todo el equipo; privada true = quien la creó y los mails de visiblePara.
 (function () {
   const CLAVE_LOCAL = 'agenda.tareas.v1';
   const VERSION_FIREBASE = '10.12.2';
@@ -69,18 +69,19 @@
       if (!locales.length || localStorage.getItem('agenda.migrada') === '1') return;
       if (confirm(`Tenés ${locales.length} tarea(s) guardadas solo en este navegador. ¿Las paso a la agenda compartida?`)) {
         for (const { id, ...t } of locales) {
-          await fb.addDoc(fb.col, { ...t, privada: !!t.privada, responsable: t.responsable || miEmail(), ...autoria() });
+          await fb.addDoc(fb.col, { ...t, privada: !!t.privada, visiblePara: t.visiblePara || [], responsable: t.responsable || miEmail(), ...autoria() });
         }
       }
       localStorage.setItem('agenda.migrada', '1');
     }
 
-    // Dos consultas: las tareas públicas del equipo y todas las que creé yo (incluidas las privadas).
+    // Tres consultas: las tareas de todo el equipo, las que creé yo (incluidas las privadas)
+    // y las privadas de otras personas que me eligieron para verlas.
     function escuchar() {
-      const grupos = { publicas: [], mias: [] };
+      const grupos = { publicas: [], mias: [], compartidas: [] };
       const unir = () => {
         const porId = new Map();
-        [...grupos.publicas, ...grupos.mias].forEach((t) => porId.set(t.id, t));
+        [...grupos.publicas, ...grupos.mias, ...grupos.compartidas].forEach((t) => porId.set(t.id, t));
         alCambiar([...porId.values()]);
       };
       const alFallar = (e) => {
@@ -91,12 +92,17 @@
       const consultas = {
         publicas: fb.query(fb.col, fb.where('privada', '==', false)),
         mias: fb.query(fb.col, fb.where('creadorEmail', '==', miEmail())),
+        compartidas: fb.query(fb.col, fb.where('visiblePara', 'array-contains', miEmail())),
       };
       cancelar = Object.entries(consultas).map(([nombre, q]) => fb.onSnapshot(q, (snap) => {
         login.hidden = true;
         grupos[nombre] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         unir();
-      }, alFallar));
+      }, (e) => {
+        // Si las reglas todavía no permiten "compartidas", el resto de la agenda sigue funcionando.
+        if (nombre === 'compartidas') { console.warn('Tareas compartidas conmigo:', e.message); return; }
+        alFallar(e);
+      }));
     }
 
     return {
@@ -127,7 +133,7 @@
           escuchar();
         });
       },
-      agregar(t) { fb.addDoc(fb.col, { ...t, privada: !!t.privada, ...autoria() }).catch(avisarError); },
+      agregar(t) { fb.addDoc(fb.col, { ...t, privada: !!t.privada, visiblePara: t.visiblePara || [], ...autoria() }).catch(avisarError); },
       actualizar(id, cambios) { fb.updateDoc(fb.doc(fb.db, 'tareas', id), cambios).catch(avisarError); },
       borrar(id) { fb.deleteDoc(fb.doc(fb.db, 'tareas', id)).catch(avisarError); },
     };

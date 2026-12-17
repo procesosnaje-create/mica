@@ -206,7 +206,7 @@ dialog input, dialog select, dialog textarea {
 
 dialog { max-height: 92vh; overflow-y: auto; }
 dialog .fila > label { min-width: 0; }
-dialog select, dialog input:not([type=checkbox]) { width: 100%; min-width: 0; }
+dialog select, dialog input:not([type=checkbox]):not([type=radio]) { width: 100%; min-width: 0; }
 
 @media (max-width: 640px) {
   .fila { flex-direction: column; }
@@ -230,3 +230,12 @@ dialog select, dialog input:not([type=checkbox]) { width: 100%; min-width: 0; }
   .cifra { min-width: 0; padding: .4rem .2rem; }
   .cifra span { font-size: .72rem; }
 }
+
+/* Quién ve la tarea */
+.visibilidad { border: 1px solid var(--linea); border-radius: 8px; padding: .5rem .8rem .6rem; margin: 0; display: flex; flex-direction: column; gap: .35rem; }
+.visibilidad legend { font-size: .85rem; color: var(--tenue); padding: 0 .3rem; }
+.visibilidad label { color: var(--tinta); font-size: .92rem; }
+.visibilidad p { margin: 0; }
+.vis-personas { display: flex; flex-direction: column; gap: .25rem; padding-left: 1.6rem; }
+.vis-personas label { font-size: .88rem; }
+.visibilidad[disabled] { opacity: .7; }

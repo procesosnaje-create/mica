@@ -150,8 +150,14 @@
         </label>
       </div>
       <label>Responsable <select name="responsable"></select></label>
-      <label class="check"><input type="checkbox" name="privada"> 🔒 Tarea privada</label>
-      <p id="privada-ayuda" class="tenue pequeno"></p>
+      <fieldset id="visibilidad" class="visibilidad">
+        <legend>¿Quién la puede ver?</legend>
+        <label class="check"><input type="radio" name="vis" value="equipo"> 👥 Todo el equipo</label>
+        <label class="check"><input type="radio" name="vis" value="elegidas"> 👁 Solo las personas que elijo</label>
+        <div id="vis-personas" class="vis-personas" hidden></div>
+        <label class="check"><input type="radio" name="vis" value="yo"> 🔒 Solo yo</label>
+        <p id="privada-ayuda" class="tenue pequeno"></p>
+      </fieldset>
       <div class="subtareas-caja">
         <span class="etiqueta">Subtareas <span id="sub-progreso"></span></span>
         <ul id="subtareas" class="subtareas"></ul>
